@@ -47,12 +47,12 @@ environment variables:
 
 ## Prerequisites (all platforms)
 
-- CMake 3.20+
+- CMake 3.22+
 - Ninja (`brew install ninja` / `apt install ninja-build` / `choco install ninja`),
   except for iOS, which uses Xcode
 - ccache (`brew install ccache` / `apt install ccache` / `choco install ccache`),
   except for the iOS Xcode build
-- Boost headers 1.80+ (see per-platform instructions below)
+- Boost headers (the Linux baseline uses Ubuntu 22.04's 1.74 headers; see per-platform instructions below)
 - Dart SDK ≥ 3.10.0
 - Git with submodules:
 
@@ -82,20 +82,49 @@ output lands in `cmake_build/<preset-name>/` and binaries are written to
 
 ## Linux
 
-```sh
-sudo apt-get install -y cmake ninja-build ccache libboost-dev libssl-dev
+Linux release builds target updated Ubuntu 22.04: glibc 2.35 and the system C++
+runtime ABI (`GLIBCXX_3.4.30`, `CXXABI_1.3.13`). Ubuntu 22.04 updates provide GCC
+12's libstdc++ runtime alongside the default GCC 11 compiler. The wrapper, libtorrent and static
+OpenSSL are linked inside that environment; glibc and the C++ runtime remain
+system dependencies. Other native libraries in a consuming application can have
+higher requirements of their own.
 
-VERSION="$(grep -E '^version:' pubspec.yaml | awk '{print $2}')"
-case "$(uname -m)" in
-  x86_64) PRESET="linux-x64" ;;
-  aarch64|arm64) PRESET="linux-arm64" ;;
-  *) echo "Unsupported Linux architecture" >&2; exit 1 ;;
-esac
-cmake --preset "$PRESET" -DLTD_BINARY_LAYOUT_VERSION="$VERSION"
-cmake --build --preset "$PRESET" --parallel
+With Docker running, use the same entry point as CI:
+
+```sh
+bash scripts/build_linux.sh
 ```
 
-Output: `binaries/linux/<version>/<x64|arm64>/libtorrent-rasterbar.so`
+The script selects the current host architecture. On an ARM Mac, build either
+Linux architecture explicitly:
+
+```sh
+LTD_DOCKER_PLATFORM=linux/arm64 bash scripts/build_linux.sh
+LTD_DOCKER_PLATFORM=linux/amd64 bash scripts/build_linux.sh
+```
+
+`LTD_BUILD_JOBS` controls parallel compilation (default: 2). Docker emulates x64
+on ARM hosts, so that build takes longer. Compilation uses the container's own
+filesystem; only the source, versioned output directory and ccache are mounted.
+The repository checkout is mounted read-only.
+
+The Ubuntu 22.04 builder installs its distribution compiler, Boost headers and
+OpenSSL static development archives. Preset schema version 3 works with its
+CMake 3.22. The ABI audit rejects unexpected shared libraries, wrong CPU
+architectures, a missing `lt_version` export, and symbol versions exceeding the
+baseline. It writes `native-dependencies.json` beside the resulting `.so`.
+
+After building, the script launches fresh Ubuntu 22.04 and 24.04 containers with
+network access disabled. Both run the shared native contract from
+`test/support/native_runtime_contract.h`: load the library with immediate symbol
+resolution, query its version, create/pause/close a session, and unload it. The
+unit and integration entry points are compiled separately against the older
+baseline. These runtime images have no build toolchain or OpenSSL development
+packages. A failed compatibility check fails the build command and CI job.
+
+Output: `binaries/linux/<version>/<x64|arm64>/libtorrent-rasterbar.so`, the ABI
+report and two verification executables. Only the `.so` is uploaded as a release
+asset. Existing published binaries do not change until a new release is built.
 
 ## macOS
 
@@ -263,13 +292,16 @@ release artifact; it does not compile C++ for a path dependency.
 
 Triggered on every push to `main`, on pull requests, and on manual dispatch.
 Builds and tests Linux, macOS, and Windows on native x64 and arm64 runners.
+Linux runners build through the Ubuntu 22.04 Docker environment and verify
+the result in fresh Ubuntu 22.04 and 24.04 runtime containers before Dart tests.
 Android armeabi-v7a, arm64-v8a, and x86_64 cross-builds run through the Android composite
 action; host Dart tests cannot load Android ELF binaries.
 
 Native and Android jobs share architecture-scoped caches between the Tests and
 Release workflows. Dart package downloads are keyed by platform, architecture,
 and `pubspec.yaml`; ccache entries are compressed, capped at 1 GiB per target,
-and keyed by commit with an architecture-specific restore prefix. Android
+and keyed by commit with an architecture-specific restore prefix. Linux uses a
+separate Ubuntu 22.04 cache namespace to avoid reusing newer-baseline objects. Android
 identifies the freshly installed NDK compiler by content instead of timestamp,
 so equivalent toolchain installs can reuse compiler results. Android, Windows,
 and iOS OpenSSL archives are keyed by OpenSSL/toolchain target and the relevant

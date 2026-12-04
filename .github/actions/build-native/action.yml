@@ -20,13 +20,6 @@ runs:
         restore-keys: |
           dart-v1-${{ runner.os }}-${{ runner.arch }}-
 
-    - name: Install Linux dependencies
-      if: runner.os == 'Linux'
-      shell: bash
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y cmake ninja-build ccache libboost-dev libssl-dev
-
     - name: Install macOS dependencies
       if: runner.os == 'macOS'
       shell: bash
@@ -65,9 +58,9 @@ runs:
       uses: actions/cache@v6
       with:
         path: ~/.cache/ccache
-        key: ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+        key: ccache-ubuntu22-v2-${{ runner.arch }}-${{ github.sha }}
         restore-keys: |
-          ccache-v1-${{ runner.os }}-${{ runner.arch }}-
+          ccache-ubuntu22-v2-${{ runner.arch }}-
 
     - name: ccache Storage (macOS)
       if: runner.os == 'macOS'
@@ -87,34 +80,26 @@ runs:
         restore-keys: |
           ccache-v1-${{ runner.os }}-${{ runner.arch }}-
 
+    - name: Pub get
+      shell: bash
+      run: dart pub get
+
+    - name: Analyze
+      shell: bash
+      run: dart analyze
+
     - name: Configure ccache
+      if: runner.os != 'Linux'
       shell: bash
       run: |
         ccache --set-config=max_size=1G
         ccache --set-config=compression=true
         ccache --zero-stats
 
-    - name: Configure and build (Linux)
+    - name: Build and verify Linux Ubuntu 22.04 baseline
       if: runner.os == 'Linux'
       shell: bash
-      run: |
-        VERSION="$(grep -E '^version:' pubspec.yaml | awk '{print $2}')"
-        case "$(uname -m)" in
-          x86_64) PRESET="linux-x64"; ARCHITECTURE="x64"; ELF_MACHINE="Advanced Micro Devices X86-64" ;;
-          aarch64|arm64) PRESET="linux-arm64"; ARCHITECTURE="arm64"; ELF_MACHINE="AArch64" ;;
-          *) echo "Unsupported Linux architecture: $(uname -m)" >&2; exit 1 ;;
-        esac
-        cmake --preset "$PRESET" -DLTD_BINARY_LAYOUT_VERSION="$VERSION"
-        cmake --build --preset "$PRESET" --parallel
-
-        BINARY="binaries/linux/$VERSION/$ARCHITECTURE/libtorrent-rasterbar.so"
-        readelf -h "$BINARY" | grep -F "Machine:" | grep -F "$ELF_MACHINE"
-        readelf --dyn-syms --wide "$BINARY" | grep -E '[[:space:]]lt_version$'
-        DEPENDENCIES="$(readelf -d "$BINARY" | grep 'NEEDED' || true)"
-        if echo "$DEPENDENCIES" | grep -Ei 'libtorrent|libssl|libcrypto'; then
-          echo "$BINARY has an unbundled native dependency" >&2
-          exit 1
-        fi
+      run: bash scripts/build_linux.sh
 
     - name: Configure and build (macOS)
       if: runner.os == 'macOS'
@@ -201,16 +186,9 @@ runs:
         }
 
     - name: Show ccache statistics
+      if: runner.os != 'Linux'
       shell: bash
       run: ccache --show-stats
-
-    - name: Pub get
-      shell: bash
-      run: dart pub get
-
-    - name: Analyze
-      shell: bash
-      run: dart analyze
 
     - name: Test
       shell: bash

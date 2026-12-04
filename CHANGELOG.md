@@ -1,3 +1,8 @@
+## Unreleased
+
+- Build Linux x64 and ARM64 assets against an Ubuntu 22.04 baseline instead of the runner's newer system libraries.
+- Gate Linux builds on native dependency/version audits and offline session lifecycle checks in clean Ubuntu 22.04 and 24.04 containers.
+
 ## 1.2.0
 
 - Add `TorrentHandle.getPieces()` to read hash-verified piece availability in one native call.
