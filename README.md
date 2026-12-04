@@ -58,7 +58,7 @@ Libtorrent API parity is tracked in:
 - Android: ARMv7, ARM64, and x64.
 - iOS: ARM64 (build/link validated; runtime untested).
 
-The next Linux release targets updated Ubuntu 22.04 or newer (glibc 2.35,
+Linux binaries from version 1.2.1 target updated Ubuntu 22.04 or newer (glibc 2.35,
 `GLIBCXX_3.4.30`). The existing v1.2.0 release binaries still require glibc 2.38
 and `GLIBCXX_3.4.32`. See [Linux builds](docs/BUILD.md#linux) for the controlled
 build environment and clean-runtime checks.
