@@ -229,6 +229,11 @@ if(ANDROID)
     # libssl, etc.) from leaking into the .so dynamic symbol table.
     -Wl,--exclude-libs,ALL
   )
+  # Android devices with 16 KB memory pages need 16 KB LOAD segments. NDK 26
+  # defaults to 4 KB. The result still loads on 4 KB devices.
+  if(NOT LTD_TARGET_ARCHITECTURE STREQUAL "armeabi-v7a")
+    target_link_options(libtorrent_dart PRIVATE -Wl,-z,max-page-size=16384)
+  endif()
 elseif(UNIX AND NOT APPLE)
   target_link_options(libtorrent_dart PRIVATE
     $<$<CONFIG:Release>:-Wl,--strip-debug>

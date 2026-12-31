@@ -98,6 +98,17 @@ runs:
           echo "$BINARY has an unbundled native dependency" >&2
           exit 1
         fi
+        # 64-bit Android devices can use 16 KB memory pages.
+        if [[ "${{ inputs.abi }}" != "armeabi-v7a" ]]; then
+          ALIGNMENTS="$("$READELF" -lW "$BINARY" | awk '$1 == "LOAD" { print $NF }')"
+          test -n "$ALIGNMENTS"
+          for ALIGNMENT in $ALIGNMENTS; do
+            if (( ALIGNMENT < 16384 )); then
+              echo "$BINARY has a LOAD segment aligned to $ALIGNMENT, below 16 KB" >&2
+              exit 1
+            fi
+          done
+        fi
 
     - name: Show ccache statistics
       shell: bash

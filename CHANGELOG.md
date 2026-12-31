@@ -1,3 +1,8 @@
+## 1.2.2
+
+- Align 64-bit Android libraries to 16 KB pages, as devices with 16 KB memory pages require. They still load on 4 KB devices.
+- Check the alignment of 64-bit Android libraries in CI.
+
 ## 1.2.1
 
 - Build Linux x64 and ARM64 assets against an Ubuntu 22.04 baseline instead of the runner's newer system libraries.
