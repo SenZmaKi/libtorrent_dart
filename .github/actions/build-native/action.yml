@@ -27,7 +27,17 @@ runs:
         if brew tap | grep -qx 'aws/tap'; then
           brew untap aws/tap
         fi
-        HOMEBREW_NO_AUTO_UPDATE=1 brew install cmake ninja ccache boost openssl@3
+        if [ "$(uname -m)" = x86_64 ]; then
+          bash scripts/install_macos_intel_dependencies.sh "$RUNNER_TEMP/macos-intel"
+          echo "$RUNNER_TEMP/macos-intel/bin" >> "$GITHUB_PATH"
+          echo "LTD_BOOST_INCLUDE=$RUNNER_TEMP/macos-intel" >> "$GITHUB_ENV"
+          cmake --version
+          ninja --version
+          test -f "$(brew --prefix openssl@3)/lib/libssl.a"
+        else
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install cmake ninja ccache boost openssl@3
+          echo "LTD_BOOST_INCLUDE=$(brew --prefix boost)/include" >> "$GITHUB_ENV"
+        fi
 
     - name: Install Windows dependencies
       if: runner.os == 'Windows'
@@ -106,7 +116,6 @@ runs:
       shell: bash
       run: |
         VERSION="$(grep -E '^version:' pubspec.yaml | awk '{print $2}')"
-        BOOST_INC="$(brew --prefix boost)/include"
         OPENSSL_ROOT="$(brew --prefix openssl@3)"
         case "$(uname -m)" in
           arm64) PRESET="macos-arm64" ;;
@@ -114,7 +123,7 @@ runs:
           *) echo "Unsupported macOS architecture: $(uname -m)" >&2; exit 1 ;;
         esac
         cmake --preset "$PRESET" \
-          -DLTD_BOOST_HEADERS_ROOT="$BOOST_INC" \
+          -DLTD_BOOST_HEADERS_ROOT="$LTD_BOOST_INCLUDE" \
           -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT" \
           -DLTD_BINARY_LAYOUT_VERSION="$VERSION"
         cmake --build --preset "$PRESET" --parallel
